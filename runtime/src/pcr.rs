@@ -18,7 +18,7 @@ use caliptra_common::mailbox_api::{
     AlgorithmType, ExtendPcrReq, GetPcrLogResp, IncrementPcrResetCounterReq, MailboxRespHeader,
     QuotePcrsEcc384Req, QuotePcrsEcc384Resp, QuotePcrsMldsa87Req, QuotePcrsMldsa87Resp,
 };
-use caliptra_drivers::{CaliptraError, CaliptraResult, PcrId};
+use caliptra_drivers::{CaliptraError, CaliptraResult, Mldsa87PubKey, Mldsa87Signature, PcrId};
 use zerocopy::{FromBytes, IntoBytes};
 
 pub struct IncrementPcrResetCounterCmd;
@@ -100,12 +100,15 @@ impl GetPcrQuoteCmd {
 
                 pcr_hash.0.reverse(); // Reverse the order of the DWORDs for MLDSA.
 
-                // KEYGEN_SIGN recreates the key pair from retained KV8 and returns its public key.
-                let (signature, pub_key) = drivers
-                    .abr
-                    .with_mldsa87(|mut mldsa| mldsa.pcr_sign_flow(&mut drivers.trng))?;
-
                 let resp = mutrefbytes::<QuotePcrsMldsa87Resp>(resp)?;
+                // Fill response-backed little-endian arrays before the engine is zeroized.
+                drivers.abr.with_mldsa87(|mut mldsa| {
+                    mldsa.pcr_sign_flow(
+                        &mut drivers.trng,
+                        mutrefbytes::<Mldsa87Signature>(&mut resp.signature)?,
+                        mutrefbytes::<Mldsa87PubKey>(&mut resp.pub_key)?,
+                    )
+                })?;
                 resp.hdr = MailboxRespHeader::default();
                 resp.nonce = args.nonce;
                 for (i, p) in raw_pcrs.iter().enumerate() {
@@ -114,9 +117,6 @@ impl GetPcrQuoteCmd {
                 resp.reset_ctrs = drivers.persistent_data.get().fw.pcr_reset.all_counters();
 
                 resp.digest.copy_from_slice(pcr_hash.0.as_bytes());
-                resp.signature = signature.into();
-                // Return the generated key for verification against the FMC certificate binding.
-                resp.pub_key = pub_key.into();
 
                 Ok(core::mem::size_of::<QuotePcrsMldsa87Resp>())
             }
