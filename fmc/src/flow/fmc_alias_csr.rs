@@ -7,10 +7,12 @@ use caliptra_common::{
     crypto::{Crypto, Ecc384KeyPair, MlDsaKeyPair, PubKey},
     dice, x509,
 };
-use caliptra_drivers::{okmutref, CaliptraError, CaliptraResult, Ecc384Signature};
+use caliptra_drivers::{
+    okmutref, CaliptraError, CaliptraResult, Ecc384Signature, RomPersistentData,
+};
 use caliptra_x509::{
-    Ecdsa384CsrBuilder, Ecdsa384Signature, FmcAliasCsrTbsEcc384, FmcAliasCsrTbsEcc384Params,
-    FmcAliasTbsMlDsa87, FmcAliasTbsMlDsa87Params, MlDsa87CsrBuilder,
+    pcr_signing_key_digest_from_tbs, Ecdsa384CsrBuilder, Ecdsa384Signature, FmcAliasCsrTbsEcc384,
+    FmcAliasCsrTbsEcc384Params, FmcAliasTbsMlDsa87, FmcAliasTbsMlDsa87Params, MlDsa87CsrBuilder,
 };
 use zerocopy::IntoBytes;
 use zeroize::Zeroize;
@@ -82,11 +84,34 @@ pub fn generate_csr(env: &mut FmcEnv) -> CaliptraResult<()> {
 // Inlined to reduce FMC size
 #[inline(always)]
 pub fn make_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
-    make_ecc_csr(env, output)?;
-    make_mldsa_csr(env, output)
+    let (ecc_digest, mldsa_digest) = read_pcr_bindings_from_rom(&env.persistent_data.get().rom)?;
+    make_ecc_csr(env, output, &ecc_digest)?;
+    make_mldsa_csr(env, output, &mldsa_digest)
 }
 
-fn make_ecc_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
+fn read_pcr_bindings_from_rom(rom: &RomPersistentData) -> CaliptraResult<([u8; 48], [u8; 48])> {
+    const ECC_OID: &[u8] = &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0xcc, 0x7f, 0x02, 0x01];
+    const MLDSA_OID: &[u8] = &[0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0xcc, 0x7f, 0x02, 0x02];
+    let error = CaliptraError::FMC_ALIAS_CSR_INVALID_PCR_KEY_BINDING;
+    let ecc_tbs = rom
+        .ecc_fmcalias_tbs
+        .get(..usize::from(rom.fht.ecc_fmcalias_tbs_size))
+        .ok_or(error)?;
+    let mldsa_tbs = rom
+        .mldsa_fmcalias_tbs
+        .get(..usize::from(rom.fht.mldsa_fmcalias_tbs_size))
+        .ok_or(error)?;
+    // Reuse the ROM-certified digests without reading locked PCR keys or signing another quote.
+    let ecc_digest = pcr_signing_key_digest_from_tbs(ecc_tbs, ECC_OID).ok_or(error)?;
+    let mldsa_digest = pcr_signing_key_digest_from_tbs(mldsa_tbs, MLDSA_OID).ok_or(error)?;
+    Ok((*ecc_digest, *mldsa_digest))
+}
+
+fn make_ecc_csr(
+    env: &mut FmcEnv,
+    output: &DiceOutput,
+    pcr_signing_key_digest: &[u8; 48],
+) -> CaliptraResult<()> {
     let data_vault = &env.persistent_data.get().rom.data_vault;
     let soc_ifc: &caliptra_drivers::SocIfc = &env.soc_ifc;
     let sha2_512_384 = &mut env.sha2_512_384;
@@ -108,6 +133,7 @@ fn make_ecc_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
         tcb_info_fw_svn: &svn.to_be_bytes(),
         tcb_info_owner_device_info_hash: &owner_device_info_hash,
         tcb_info_vendor_device_info_hash: &vendor_device_info_hash,
+        pcr_signing_key_digest,
     };
 
     // Generate the `To Be Signed` portion of the CSR
@@ -143,7 +169,11 @@ fn make_ecc_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
     Ok(())
 }
 
-fn make_mldsa_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
+fn make_mldsa_csr(
+    env: &mut FmcEnv,
+    output: &DiceOutput,
+    pcr_signing_key_digest: &[u8; 48],
+) -> CaliptraResult<()> {
     let data_vault = &env.persistent_data.get().rom.data_vault;
     let soc_ifc: &caliptra_drivers::SocIfc = &env.soc_ifc;
     let sha2_512_384 = &mut env.sha2_512_384;
@@ -165,6 +195,7 @@ fn make_mldsa_csr(env: &mut FmcEnv, output: &DiceOutput) -> CaliptraResult<()> {
         tcb_info_fw_svn: &svn.to_be_bytes(),
         tcb_info_owner_device_info_hash: &owner_device_info_hash,
         tcb_info_vendor_device_info_hash: &vendor_device_info_hash,
+        pcr_signing_key_digest,
     };
 
     // Generate the `To Be Signed` portion of the CSR

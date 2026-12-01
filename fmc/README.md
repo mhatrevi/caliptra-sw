@@ -395,6 +395,11 @@ it does not guarantee erasure of every key.
    utilizes the ROM-based FIPS Crypto Module or its own internal FIPS Crypto services in implementations without a discrete FW-based FIPS Crypto Module.
 1. FMC regenerates its Alias ECDSA private key and MLDSA keypair seed from retained CDI<sub>FMC</sub>, using the same derivation labels as ROM and the destination slots in the FHT (KV13 and KV14).
 1. FMC verifies the regenerated public keys against the ROM-certified public keys. A derivation failure or public-key mismatch blocks Runtime handoff. On cold boot, FMC generates its Alias CSRs only after this check.
+   Each CSR requests the matching PCR signing key digest extension from the ROM-issued
+   FMC Alias certificate. FMC reads the existing 48-byte binding from the bounded
+   certificate TBS data without accessing locked PCR keys or signing another quote.
+   A missing, duplicate, critical, malformed, or incorrectly sized binding blocks
+   handoff with `FMC_ALIAS_CSR_INVALID_PCR_KEY_BINDING`.
 1. FMC locates the Manifest at fht.manifest_load_addr.
 1. FMC reads the measurement of the Runtime FW Module, TCI<sub>RT</sub>, from the DCCM datavault that has previously been validated by ROM.
 1. FMC applies the reset-specific PCR handling described above. When an extension is needed, it clears Current PCR, extends Current and Journey PCRs with TCI<sub>RT</sub>, and appends one `RtTci` log entry.

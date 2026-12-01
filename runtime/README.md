@@ -3174,6 +3174,14 @@ Command Code: `0x464d_4452` ("FMDR")
 | data\_size    | u32      | Length in bytes of the valid data in the data field.                       |
 | data          | u8[...]  | DER-encoded MLDSA87 FMC Alias certificate signing request.                 |
 
+Both FMC Alias CSRs request the non-critical PCR signing public-key digest
+extension matching their algorithm: `1.3.6.1.4.1.42623.2.1` for ECC384 and
+`1.3.6.1.4.1.42623.2.2` for MLDSA87. The 48-byte digest is copied unchanged from
+the corresponding ROM-issued FMC Alias certificate. This also applies to the
+FMC Alias CSRs returned inside the attested-CSR envelopes below. Certificate
+issuers must explicitly preserve the requested binding for the issued certificate
+to provide the same PCR-key endorsement; a CSR does not mandate issuer policy.
+
 ### GET\_ATTESTED\_ECC384\_CSR
 
 Generates an attested ECC384 certificate signing request (CSR) in Entity Attestation Token (EAT) format as per the [OCP Device Identity Provisioning](https://opencomputeproject.github.io/Security/device-identity-provisioning/HEAD/) specification, signed by the `RT Alias` key for the requested Device Identity Key, or returns the keypair inventory discovery token when `key_id` is 0.

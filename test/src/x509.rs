@@ -268,7 +268,7 @@ pub fn get_cert_extension<'a>(
 /// Extracts the DER bytes of an extension from x509 CSR bytes
 /// (`csr_der`) with the provided `oid`.
 #[allow(clippy::result_large_err)]
-pub(crate) fn get_csr_extension<'a>(
+pub fn get_csr_extension<'a>(
     csr_der: &'a [u8],
     oid: &asn1::ObjectIdentifier,
 ) -> Result<Option<&'a [u8]>, asn1::ParseError> {

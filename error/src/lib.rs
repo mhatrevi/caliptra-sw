@@ -2208,6 +2208,11 @@ impl CaliptraError {
             "FMC Error: Regenerated FMC MLDSA public key mismatch"
         ),
         (
+            FMC_ALIAS_CSR_INVALID_PCR_KEY_BINDING,
+            0x000F0001E,
+            "FMC Alias CSR Error: Invalid ROM PCR signing key binding"
+        ),
+        (
             DRIVER_TRNG_EXT_TIMEOUT,
             0x00100001,
             "TRNG_EXT Error: Timeout"

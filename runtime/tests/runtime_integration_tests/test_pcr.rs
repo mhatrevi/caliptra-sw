@@ -533,6 +533,43 @@ mod fmc_key_lifecycle {
     }
 
     #[test]
+    fn test_fmc_csr_rejects_invalid_rom_pcr_bindings() {
+        for (tbs_offset, size_offset) in [
+            (
+                offset_of!(RomPersistentData, ecc_fmcalias_tbs),
+                offset_of!(FirmwareHandoffTable, ecc_ldevid_tbs_size),
+            ),
+            (
+                offset_of!(RomPersistentData, mldsa_fmcalias_tbs),
+                offset_of!(FirmwareHandoffTable, mldsa_ldevid_tbs_size),
+            ),
+        ] {
+            for invalid_size in [false, true] {
+                let mut model =
+                    start_at_boot_status(RomBootStatus::FmcAliasDerivationComplete.into());
+                let (addr, value) = if invalid_size {
+                    // The FMC TBS length is the upper half of the paired LDevID/FMC size word.
+                    let addr = fht_address() + u32::try_from(size_offset).unwrap();
+                    let word =
+                        u32::from_le_bytes(model.dccm_read(addr - DCCM_ORG, 4).try_into().unwrap());
+                    (addr, word | 0xffff_0000)
+                } else {
+                    (
+                        PERSISTENT_DATA_ORG
+                            + u32::try_from(offset_of!(PersistentData, rom) + tbs_offset).unwrap(),
+                        0,
+                    )
+                };
+                model.write_cpu_bus_word(addr, value).unwrap();
+                assert_handoff_blocked(
+                    &mut model,
+                    CaliptraError::FMC_ALIAS_CSR_INVALID_PCR_KEY_BINDING,
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_fmc_key_erasure_and_recovery_across_resets() {
         // ROM hands off no FMC Alias secrets, but retains the CDI and certified PCR keys.
         let mut model = start_at_boot_status(RomBootStatus::FmcAliasDerivationComplete.into());

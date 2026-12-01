@@ -36,6 +36,7 @@ mod tests {
         &[0xEFu8; FmcAliasCsrTbsEcc384Params::TCB_INFO_VENDOR_DEVICE_INFO_HASH_LEN];
     const TEST_FMC_HASH: &[u8] = &[0x89u8; FmcAliasCsrTbsEcc384Params::TCB_INFO_FMC_TCI_LEN];
     const TEST_TCB_INFO_FW_SVN: &[u8] = &[0xB7];
+    const TEST_PCR_SIGNING_KEY_DIGEST: &[u8; 48] = &[0xA5; 48];
 
     fn make_test_csr(subject_key: &Ecc384AsymKey) -> FmcAliasCsrTbsEcc384 {
         let params = FmcAliasCsrTbsEcc384Params {
@@ -46,6 +47,7 @@ mod tests {
             tcb_info_vendor_device_info_hash: &TEST_VENDOR_INFO_HASH.try_into().unwrap(),
             tcb_info_fmc_tci: &TEST_FMC_HASH.try_into().unwrap(),
             tcb_info_fw_svn: &TEST_TCB_INFO_FW_SVN.try_into().unwrap(),
+            pcr_signing_key_digest: TEST_PCR_SIGNING_KEY_DIGEST,
         };
 
         FmcAliasCsrTbsEcc384::new(&params)
@@ -118,6 +120,18 @@ mod tests {
         let req: X509Req = X509Req::from_der(&buf).unwrap();
         assert!(req.verify(&req.public_key().unwrap()).unwrap());
         assert!(req.verify(key.priv_key()).unwrap());
+    }
+
+    #[test]
+    fn test_csr_max_signature_fits_buffer() {
+        let csr = make_test_csr(&Ecc384AsymKey::default());
+        let signature = Ecdsa384Signature {
+            r: [0x80; 48],
+            s: [0x80; 48],
+        };
+        let builder = Ecdsa384CsrBuilder::new(csr.tbs(), &signature).unwrap();
+        let mut buffer = [0; 896];
+        assert_eq!(builder.build(&mut buffer), Some(builder.len()));
     }
 
     #[test]
@@ -216,5 +230,16 @@ mod tests {
             })
             .unwrap();
         assert!(!multi_tcb_info.critical);
+
+        let binding_oid = oid!(1.3.6 .1 .4 .1 .42623 .2 .1);
+        let bindings: Vec<_> = requested_extensions
+            .iter()
+            .filter(|ext| ext.oid == binding_oid)
+            .collect();
+        assert_eq!(bindings.len(), 1);
+        assert!(!bindings[0].critical);
+        assert_eq!(bindings[0].value.len(), 50);
+        assert_eq!(&bindings[0].value[..2], &[0x04, 0x30]);
+        assert_eq!(&bindings[0].value[2..], TEST_PCR_SIGNING_KEY_DIGEST);
     }
 }

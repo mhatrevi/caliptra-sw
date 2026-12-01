@@ -225,5 +225,13 @@ mod tests {
 
         const PCR_SIGNING_KEY_DIGEST_OID: Oid = oid!(1.3.6 .1 .4 .1 .42623 .2 .2);
         assert!(!ext_map[&PCR_SIGNING_KEY_DIGEST_OID].critical);
+        assert_eq!(
+            crate::pcr_signing_key_digest_from_tbs(
+                cert.tbs(),
+                PCR_SIGNING_KEY_DIGEST_OID.as_bytes(),
+            )
+            .map(|digest| digest.as_slice()),
+            Some(TEST_PCR_SIGNING_KEY_DIGEST)
+        );
     }
 }

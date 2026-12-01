@@ -1,6 +1,8 @@
 // Licensed under the Apache-2.0 license
 
-use caliptra_common::mailbox_api::{GetRtAliasEcc384CertReq, GetRtAliasMlDsa87CertReq};
+use caliptra_common::mailbox_api::{
+    AlgorithmType, GetRtAliasEcc384CertReq, GetRtAliasMlDsa87CertReq,
+};
 use caliptra_hw_model::DefaultHwModel;
 use openssl::{
     pkey::{PKey, Public},
@@ -9,6 +11,7 @@ use openssl::{
 
 use super::*;
 use crate::common::{get_certs, run_rt_test, RuntimeTestArgs};
+use crate::test_get_fmc_alias_csr::assert_fmc_csr_pcr_binding;
 
 #[test]
 fn test_get_attested_fmc_alias_ecc_csr() {
@@ -40,6 +43,7 @@ fn test_get_attested_fmc_alias_ecc_csr() {
         csr.verify(&pubkey).unwrap(),
         "FMC Alias ECC CSR should be self-signed"
     );
+    assert_fmc_csr_pcr_binding(&mut model, &csr, AlgorithmType::Ecc384);
 
     // Verify the CSR's public key matches the RT Alias certificate issuer
     // (FMC Alias signs the RT Alias cert)
@@ -76,6 +80,7 @@ fn test_get_attested_fmc_alias_mldsa_csr() {
         csr.verify(&pubkey).unwrap(),
         "FMC Alias MLDSA CSR should be self-signed"
     );
+    assert_fmc_csr_pcr_binding(&mut model, &csr, AlgorithmType::Mldsa87);
 
     // Verify the CSR's public key matches the RT Alias MLDSA certificate issuer
     verify_rt_alias_mldsa_cert(&mut model, pubkey);
