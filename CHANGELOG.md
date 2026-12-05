@@ -7,7 +7,9 @@ qualified release.
 
 Highlights present on `caliptra-2.2-dev`:
 
-- Target the pinned Caliptra 2.2 hardware only.
+- Target the pinned Caliptra 2.2 hardware only. The Caliptra-SS snapshot
+  `3b177cc6` includes the USB ULPI clock-startup fix and has regenerated
+  register bindings (#4513).
 - Drain boot measurements from the SoC stash register bank into DPE and PCR31
   before accepting runtime mailbox commands (#4449).
 - Add the PL0, subsystem-only `CM_SHA_DMA` command for SHA-384/SHA-512 hashing
@@ -20,6 +22,17 @@ Highlights present on `caliptra-2.2-dev`:
   of Boot Flow Monitor enablement (#4490).
 - Add `CM_KEY_GEN`, command-count self-tests, and live Field Entropy status
   reporting through `FW_INFO` (#4444).
+- Sign PCR quotes with dedicated keys bound to the FMC Alias certificates.
+  FMC re-derives its Alias keys for certification and erases the private
+  material before Runtime handoff (#4470).
+- Byte-scrub firmware and ROM persistent data on FIPS shutdown, preserving
+  the ROM Data Vault (#4511).
+- Extend TRNG shutdown zeroization to all active entropy sources and the
+  dual-iTRNG combiner, preserving the combiner's lock and FIPS policy (#4475).
+- Check debug-unlock token verification results before programming unlock
+  registers, with control-flow integrity (CFI) checks (#4525).
+- Match 2.2 write-one-to-clear hardware-error register semantics in the
+  emulator while retaining explicit test fault injection (#4514).
 
 # rom-2.2.0
 
@@ -37,6 +50,21 @@ This version identifies development builds, not a finalized or qualified release
   Journey PCR reservations (#4490).
 - Report non-authentication firmware download failures with `RECOVERY_STATUS`
   0xC (#4493).
+- Configure ES0 and optional ES1 from dedicated iTRNG registers instead of
+  `SS_STRAP_GENERIC[2]`. Use per-lane tests in single-bit mode and symbol
+  tests in multi-channel mode, with inclusive cutoffs (#4448).
+- When dual iTRNG is enabled, self-test and lock the SHA3-384 entropy
+  combiner. Fail boot if ES1 is missing or fails rather than falling back
+  to ES0 (#4448).
+- Clear the DRBG, active entropy sources, and active combiner before
+  handing off to FMC (#4448, #4475).
+- Provision dedicated ECC-384 and ML-DSA PCR quote keys and erase temporary
+  FMC Alias private material before entering FMC (#4470).
+- Reduce ROM size by sharing code and eliminating unused formatting,
+  compacting the recovery-reason table without changing its values, and
+  sharing boot-status and fuse-log code (#4521, #4522, #4524).
+- Add CFI checks to image verification, update-reset error handling, and
+  debug-unlock token verification (#4525).
 
 # fw-2.1.4
 
